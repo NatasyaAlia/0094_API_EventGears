@@ -3,6 +3,8 @@ const cors = require('cors');
 require('dotenv').config();
 const pool = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
+const equipmentRoutes = require('./routes/equipmentRoutes');
+const loanRoutes = require('./routes/loanRoutes');
 
 const app = express();
 
@@ -27,6 +29,8 @@ app.get('/', async (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/equipments', equipmentRoutes);
+app.use('/api/loans', loanRoutes);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
