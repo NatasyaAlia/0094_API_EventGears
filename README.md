@@ -1,40 +1,17 @@
-# 0094_API_EventGears — Backend REST API
+﻿# EventGears
 
-Backend REST API untuk aplikasi mobile **EventGears (Sistem Peminjaman Peralatan Kepanitiaan)** — Proyek Akhir Mata Kuliah Pengembangan Aplikasi Mobile (PAM) 2026.
+Aplikasi peminjaman peralatan event yang terdiri dari REST API backend (**Express.js** & **PostgreSQL/Supabase**) dan klien Android (**Kotlin** & **Jetpack Compose**).
 
-- **Nama:** Nur Natasya Alia
-- **NIM:** 20240140094
-- **Tech Stack:** Node.js, Express.js, PostgreSQL (Supabase), JWT (`jsonwebtoken`), `bcrypt`
+## Fitur Utama
+- Manajemen katalog peralatan (`GET /api/equipments`, `PUT /api/equipments/{id}`)
+- Pengajuan dan persetujuan peminjaman (`POST /api/loans`, `PATCH /api/loans/{id}/approve`)
+- Pelacakan pengembalian dan verifikasi (`GET /api/returns`)
+- Unggah/pratinjau dokumen pendukung (`permit_file_path`)
 
-## Daftar Endpoint API
+## Stack Teknologi
+- Android: Kotlin, Jetpack Compose, Retrofit
+- Backend: Node.js, Express.js, PostgreSQL / Supabase
 
-### 1. Autentikasi (`/api/auth`)
-- `POST /api/auth/register` — Registrasi akun baru (`USER` / `ADMIN`)
-- `POST /api/auth/login` — Login & mendapatkan JWT `accessToken` + `refreshToken`
-- `GET /api/auth/me` — Mendapatkan profil pengguna yang sedang login (Bearer Token)
-
-### 2. Inventaris Alat (`/api/equipments`)
-- `GET /api/equipments` — Daftar seluruh peralatan (mendukung `?search=` & `?category=`)
-- `GET /api/equipments/:id` — Detail peralatan berdasarkan ID
-- `POST /api/equipments` — Tambah alat baru *(Admin Only)*
-- `PUT /api/equipments/:id` — Perbarui data/stok alat *(Admin Only)*
-- `DELETE /api/equipments/:id` — Hapus alat *(Admin Only)*
-
-### 3. Pengajuan Peminjaman (`/api/loans`)
-- `POST /api/loans` — Ajukan peminjaman peralatan *(User)*
-- `GET /api/loans` — Daftar peminjaman (Admin melihat semua, User melihat milik sendiri)
-- `GET /api/loans/:id` — Detail peminjaman
-- `PATCH /api/loans/:id/approve` — Setujui peminjaman & kurangi stok secara atomik *(Admin Only)*
-- `PATCH /api/loans/:id/reject` — Tolak pengajuan peminjaman *(Admin Only)*
-- `PATCH /api/loans/:id/cancel` — Batalkan pengajuan `PENDING` *(User pemilik)*
-
-### 4. Verifikasi Pengembalian (`/api/returns`)
-- `POST /api/returns` — Verifikasi pengembalian alat & kembalikan stok *(Admin Only)*
-- `GET /api/returns` — Riwayat verifikasi pengembalian
-
-## Cara Menjalankan Lokal
-```bash
-npm install
-cp .env.example .env
-node database/seed.js
-npm run dev# 0094_API_EventGears
+## Catatan Pengembangan
+- Pastikan format tanggal peminjaman/pengembalian menggunakan `YYYY-MM-DD`.
+- Sesuaikan nama kolom `loan_requests` (`borrow_date`, `admin_notes`) dengan migrasi database yang aktif.
