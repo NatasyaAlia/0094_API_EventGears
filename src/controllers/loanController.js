@@ -2,10 +2,15 @@ const pool = require('../config/db');
 
 // 1. Ajukan peminjaman alat (USER)
 const createLoanRequest = async (req, res) => {
-  const { equipment_id, event_name, quantity, loan_date, return_date } = req.body;
+  const equipment_id = req.body.equipment_id ?? req.body.equipmentId;
+  const event_name = req.body.event_name ?? req.body.eventName ?? req.body.purpose;
+  const quantity = Number(req.body.quantity);
+  const borrow_date = req.body.borrow_date ?? req.body.borrowDate ?? req.body.loan_date ?? req.body.loanDate;
+  const return_date = req.body.return_date ?? req.body.returnDate;
+  const permit_file_path = req.body.permit_file_path ?? req.body.permitFilePath ?? null;
   const userId = req.user.id;
 
-  if (!equipment_id || !event_name || !quantity || !loan_date || !return_date) {
+  if (!equipment_id || !event_name || !quantity || !borrow_date || !return_date) {
     return res.status(400).json({
       status: 'error',
       message: 'Alat, nama acara, jumlah pinjam, tanggal pinjam, dan tanggal kembali wajib diisi.',
@@ -19,7 +24,7 @@ const createLoanRequest = async (req, res) => {
     });
   }
 
-  if (new Date(return_date) < new Date(loan_date)) {
+  if (new Date(return_date) < new Date(borrow_date)) {
     return res.status(400).json({
       status: 'error',
       message: 'Tanggal kembali tidak boleh lebih awal dari tanggal pinjam.',
@@ -48,10 +53,10 @@ const createLoanRequest = async (req, res) => {
     }
 
     const result = await pool.query(
-      `INSERT INTO public.loan_requests (user_id, equipment_id, event_name, quantity, loan_date, return_date, status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'PENDING')
+      `INSERT INTO public.loan_requests (user_id, equipment_id, event_name, quantity, borrow_date, return_date, permit_file_path, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING')
        RETURNING *`,
-      [userId, equipment_id, event_name, quantity, loan_date, return_date]
+      [userId, equipment_id, event_name, quantity, borrow_date, return_date, permit_file_path]
     );
 
     return res.status(201).json({
@@ -72,6 +77,9 @@ const getAllLoans = async (req, res) => {
     let query = `
       SELECT 
         lr.*,
+        lr.admin_notes AS admin_note,
+        rv.notes AS return_notes,
+        rv.return_condition AS return_condition,
         u.full_name AS borrower_name,
         u.email AS borrower_email,
         e.name AS equipment_name,
@@ -79,6 +87,13 @@ const getAllLoans = async (req, res) => {
       FROM public.loan_requests lr
       JOIN public.users u ON lr.user_id = u.id
       JOIN public.equipments e ON lr.equipment_id = e.id
+      LEFT JOIN LATERAL (
+        SELECT notes, return_condition
+        FROM public.return_verifications
+        WHERE loan_request_id = lr.id
+        ORDER BY verified_at DESC NULLS LAST
+        LIMIT 1
+      ) rv ON true
       WHERE 1=1
     `;
     const values = [];
@@ -114,6 +129,9 @@ const getLoanById = async (req, res) => {
     const result = await pool.query(
       `SELECT 
         lr.*,
+        lr.admin_notes AS admin_note,
+        rv.notes AS return_notes,
+        rv.return_condition AS return_condition,
         u.full_name AS borrower_name,
         u.email AS borrower_email,
         e.name AS equipment_name,
@@ -122,6 +140,13 @@ const getLoanById = async (req, res) => {
       FROM public.loan_requests lr
       JOIN public.users u ON lr.user_id = u.id
       JOIN public.equipments e ON lr.equipment_id = e.id
+      LEFT JOIN LATERAL (
+        SELECT notes, return_condition
+        FROM public.return_verifications
+        WHERE loan_request_id = lr.id
+        ORDER BY verified_at DESC NULLS LAST
+        LIMIT 1
+      ) rv ON true
       WHERE lr.id = $1`,
       [id]
     );
@@ -150,7 +175,15 @@ const getLoanById = async (req, res) => {
 // 4. Setujui peminjaman & potong stok alat secara atomik (ADMIN)
 const approveLoan = async (req, res) => {
   const { id } = req.params;
-  const { admin_notes } = req.body;
+  const rawNote =
+    req.body?.admin_notes ??
+    req.body?.admin_note ??
+    req.body?.adminNote ??
+    req.body?.notes;
+  const normalizedNote =
+    typeof rawNote === 'string' && rawNote.trim().length > 0
+      ? rawNote.trim()
+      : null;
   const client = await pool.connect();
 
   try {
@@ -198,8 +231,8 @@ const approveLoan = async (req, res) => {
       `UPDATE public.loan_requests
        SET status = 'APPROVED', admin_notes = $1
        WHERE id = $2
-       RETURNING *`,
-      [admin_notes || 'Disetujui oleh Admin Logistik', id]
+       RETURNING *, admin_notes AS admin_note`,
+      [normalizedNote, id]
     );
 
     await client.query('COMMIT');
@@ -220,7 +253,15 @@ const approveLoan = async (req, res) => {
 // 5. Tolak peminjaman (ADMIN)
 const rejectLoan = async (req, res) => {
   const { id } = req.params;
-  const { admin_notes } = req.body;
+  const rawNote =
+    req.body?.admin_notes ??
+    req.body?.admin_note ??
+    req.body?.adminNote ??
+    req.body?.notes;
+  const normalizedNote =
+    typeof rawNote === 'string' && rawNote.trim().length > 0
+      ? rawNote.trim()
+      : 'Ditolak oleh Admin Logistik';
 
   try {
     const loanRes = await pool.query('SELECT * FROM public.loan_requests WHERE id = $1', [id]);
@@ -239,8 +280,8 @@ const rejectLoan = async (req, res) => {
       `UPDATE public.loan_requests
        SET status = 'REJECTED', admin_notes = $1
        WHERE id = $2
-       RETURNING *`,
-      [admin_notes || 'Ditolak oleh Admin Logistik', id]
+       RETURNING *, admin_notes AS admin_note`,
+      [normalizedNote, id]
     );
 
     return res.status(200).json({

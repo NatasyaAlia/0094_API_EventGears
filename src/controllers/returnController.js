@@ -2,7 +2,14 @@ const pool = require('../config/db');
 
 // 1. Verifikasi pengembalian alat oleh Admin (Transaksi Atomik)
 const verifyReturn = async (req, res) => {
-  const { loan_request_id, actual_return_date, return_condition, notes, proof_photo_path } = req.body;
+  const { loan_request_id, return_condition, proof_photo_path } = req.body;
+  const rawNotes = req.body?.notes ?? req.body?.damage_notes ?? req.body?.damageNotes;
+  const normalizedNotes =
+    typeof rawNotes === 'string' && rawNotes.trim().length > 0
+      ? rawNotes.trim()
+      : null;
+  const actual_return_date =
+    req.body.actual_return_date || new Date().toISOString().slice(0, 10);
   const adminId = req.user.id;
 
   if (!loan_request_id || !actual_return_date || !return_condition) {
@@ -48,29 +55,26 @@ const verifyReturn = async (req, res) => {
       });
     }
 
-    // Simpan berita acara verifikasi pengembalian
     const verificationRes = await client.query(
       `INSERT INTO public.return_verifications
         (loan_request_id, verified_by, actual_return_date, return_condition, notes, proof_photo_path)
        VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING *`,
+       RETURNING *, notes AS damage_notes, loan_request_id AS loan_id`,
       [
         loan_request_id,
         adminId,
         actual_return_date,
         normalizedCondition,
-        notes || null,
+        normalizedNotes,
         proof_photo_path || null,
       ]
     );
 
-    // Ubah status peminjaman menjadi RETURNED
     await client.query(
       `UPDATE public.loan_requests SET status = 'RETURNED' WHERE id = $1`,
       [loan_request_id]
     );
 
-    // Kembalikan stok tersedia jika alat masih layak (BAIK atau RUSAK_RINGAN)
     if (normalizedCondition === 'BAIK' || normalizedCondition === 'RUSAK_RINGAN') {
       await client.query(
         'UPDATE public.equipments SET available_stock = available_stock + $1 WHERE id = $2',
@@ -105,9 +109,11 @@ const getAllReturns = async (req, res) => {
     let query = `
       SELECT 
         rv.*,
+        rv.notes AS damage_notes,
+        rv.loan_request_id AS loan_id,
         lr.event_name,
         lr.quantity,
-        lr.loan_date,
+        COALESCE(lr.borrow_date, lr.created_at) AS loan_date,
         lr.return_date AS planned_return_date,
         e.name AS equipment_name,
         e.category AS equipment_category,
